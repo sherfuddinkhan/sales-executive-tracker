@@ -21,7 +21,7 @@ const createBezierCurve = (points, segments = 60) => {
     const start = points[i];
     const end = points[i + 1];
     const control = {
-      lat: (start.lat + end.lat) / 2 + 0.006,
+      lat: (start.lat + end.lat) / 2+ 0.006,
       lng: (start.lng + end.lng) / 2 - 0.006
     };
     for (let t = 0; t <= 1; t += 1 / segments) {
@@ -122,7 +122,7 @@ const SalesRouteTracker = ({ salesPersonId }) => {
             options={{
               strokeColor: '#bdc3c7',
               strokeOpacity: 0.4,
-              strokeWeight: 7
+              strokeWeight: 4
             }}
           />
 
@@ -132,7 +132,7 @@ const SalesRouteTracker = ({ salesPersonId }) => {
             options={{
               strokeColor: '#1a73e8',
               strokeOpacity: 1.0,
-              strokeWeight: 8,
+              strokeWeight: 2,
               lineCap: 'round',
               lineJoin: 'round'
             }}
