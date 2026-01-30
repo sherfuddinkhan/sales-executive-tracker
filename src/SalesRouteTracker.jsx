@@ -1,72 +1,96 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { GoogleMap, Marker, Polyline } from '@react-google-maps/api';
 
-// ────────────────────────────────────────────────
-//   Constants & Helper Functions
-// ────────────────────────────────────────────────
+// ─────────────────────────────────────────────
+// Constants
+// ─────────────────────────────────────────────
 const containerStyle = {
   width: '100%',
-  height: '600px'
+  height: '600px',
 };
 
 const defaultCenter = {
   lat: 16.51,
-  lng: 80.65
+  lng: 80.65,
 };
 
+// ─────────────────────────────────────────────
+// Bezier Curve Helper
+// ─────────────────────────────────────────────
 const createBezierCurve = (points, segments = 60) => {
   if (points.length < 2) return [];
-  const curvePath = [];
+
+  const path = [];
+
   for (let i = 0; i < points.length - 1; i++) {
     const start = points[i];
     const end = points[i + 1];
+
     const control = {
-      lat: (start.lat + end.lat) / 2+ 0.006,
-      lng: (start.lng + end.lng) / 2 - 0.006
+      lat: (start.lat + end.lat) / 2 + 0.006,
+      lng: (start.lng + end.lng) / 2 - 0.006,
     };
+
     for (let t = 0; t <= 1; t += 1 / segments) {
-      const lat = (1 - t) * (1 - t) * start.lat + 2 * (1 - t) * t * control.lat + t * t * end.lat;
-      const lng = (1 - t) * (1 - t) * start.lng + 2 * (1 - t) * t * control.lng + t * t * end.lng;
-      curvePath.push({ lat, lng });
+      const lat =
+        (1 - t) * (1 - t) * start.lat +
+        2 * (1 - t) * t * control.lat +
+        t * t * end.lat;
+
+      const lng =
+        (1 - t) * (1 - t) * start.lng +
+        2 * (1 - t) * t * control.lng +
+        t * t * end.lng;
+
+      path.push({ lat, lng });
     }
   }
-  return curvePath;
+
+  return path;
 };
 
-// ────────────────────────────────────────────────
-//   Main Component
-// ────────────────────────────────────────────────
+// ─────────────────────────────────────────────
+// Main Component
+// ─────────────────────────────────────────────
 const SalesRouteTracker = ({ salesPersonId }) => {
   const [markers, setMarkers] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // ─────────────────────────────────────────
+  // Fetch Sales Route
+  // ─────────────────────────────────────────
   useEffect(() => {
     let active = true;
 
     setLoading(true);
-    setMarkers([]); // Clear immediately
+    setMarkers([]);
 
     fetch(`http://localhost:5000/api/locations/${salesPersonId}`)
       .then(res => {
-        if (!res.ok) throw new Error("Sync failed");
+        if (!res.ok) throw new Error('Failed to fetch route');
         return res.json();
       })
       .then(data => {
         if (!active) return;
-        const waypoints = data.waypoints || [];
-        const formatted = waypoints.map((loc, index) => ({
-          position: { lat: parseFloat(loc.lat), lng: parseFloat(loc.lng) },
-          label: { text: `${index + 1}`, color: 'white', fontWeight: 'bold' },
-          title: `${loc.type?.toUpperCase()} - ${loc.address || ''}`,
-          type: loc.type
+
+        const formatted = (data.waypoints || []).map((loc, index) => ({
+          position: {
+            lat: parseFloat(loc.lat),
+            lng: parseFloat(loc.lng),
+          },
+          label: {
+            text: `${index + 1}`,
+            color: 'white',
+            fontWeight: 'bold',
+          },
+          title: `${loc.type?.toUpperCase() || ''} ${loc.address || ''}`,
         }));
+
         setMarkers(formatted);
       })
       .catch(err => {
-        if (active) {
-          console.error('Fetch Error:', err);
-          setMarkers([]);
-        }
+        console.error('Route fetch error:', err);
+        if (active) setMarkers([]);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -77,37 +101,63 @@ const SalesRouteTracker = ({ salesPersonId }) => {
     };
   }, [salesPersonId]);
 
-  // Standard Path
-  const straightPath = useMemo(() => markers.map(m => m.position), [markers]);
+  // ─────────────────────────────────────────
+  // Paths
+  // ─────────────────────────────────────────
+  const straightPath = useMemo(
+    () => markers.map(m => m.position),
+    [markers]
+  );
 
-  // Curved (Bezier) Path
-  const curvedPath = useMemo(() => createBezierCurve(markers.map(m => m.position)), [markers]);
+  const curvedPath = useMemo(
+    () => createBezierCurve(markers.map(m => m.position)),
+    [markers]
+  );
 
+  // ─────────────────────────────────────────
+  // Arrow Symbol
+  // ─────────────────────────────────────────
+  const arrowSymbol = useMemo(() => ({
+    path: window.google?.maps?.SymbolPath?.FORWARD_CLOSED_ARROW,
+    scale: 3,
+    strokeColor: '#1a73e8',
+    strokeWeight: 2,
+  }), []);
+
+  // ─────────────────────────────────────────
+  // Loading UI
+  // ─────────────────────────────────────────
   if (loading) {
     return (
-      <div style={{
-        height: '600px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: '#f0f0f0'
-      }}>
+      <div
+        style={{
+          height: '600px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: '#f5f7fa',
+        }}
+      >
         <h3 style={{ color: '#1a73e8' }}>
-          🔄 Syncing Route for {salesPersonId}...
+          🔄 Syncing route for {salesPersonId}...
         </h3>
       </div>
     );
   }
 
+  // ─────────────────────────────────────────
+  // Render Map
+  // ─────────────────────────────────────────
   return (
     <GoogleMap
       mapContainerStyle={containerStyle}
-      center={markers.length > 0 ? markers[0].position : defaultCenter}
+      center={markers.length ? markers[0].position : defaultCenter}
       zoom={14}
     >
-      {markers.map((marker, idx) => (
+      {/* Markers */}
+      {markers.map((marker, index) => (
         <Marker
-          key={`${salesPersonId}-mark-${idx}`}
+          key={`marker-${index}`}
           position={marker.position}
           label={marker.label}
           title={marker.title}
@@ -116,25 +166,32 @@ const SalesRouteTracker = ({ salesPersonId }) => {
 
       {markers.length > 1 && (
         <>
-          {/* Thin background straight line */}
+          {/* Light straight reference path */}
           <Polyline
             path={straightPath}
             options={{
               strokeColor: '#bdc3c7',
               strokeOpacity: 0.4,
-              strokeWeight: 4
+              strokeWeight: 4,
             }}
           />
 
-          {/* Thick primary Bezier curve */}
+          {/* Curved path with arrows */}
           <Polyline
             path={curvedPath}
             options={{
               strokeColor: '#1a73e8',
-              strokeOpacity: 1.0,
+              strokeOpacity: 1,
               strokeWeight: 2,
               lineCap: 'round',
-              lineJoin: 'round'
+              lineJoin: 'round',
+              icons: [
+                {
+                  icon: arrowSymbol,
+                  offset: '0%',
+                  repeat: '80px',
+                },
+              ],
             }}
           />
         </>
